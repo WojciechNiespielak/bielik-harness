@@ -14,6 +14,7 @@ ta sama aplikacja webowa DSH (port 5398) z dodanym paskiem statusu „Bielik —
 | Profil DSH `bielik` | kopia szablonu `web` + warstwa: Ollama jako provider LLM, Bielik jako model domyślny |
 | `mcp/imagegen-mcp.mjs` | **nowy serwer MCP** do generowania obrazów przez lokalny serwer SDXL (API zgodne z OpenAI, bez zależności npm) |
 | `ui/bielik-ui` | bundle klienta: pasek statusu stosu w komponerze czatu + tytuł karty |
+| `bundles/bielik-preset` | preset agenta `builder`: plan → kod → uruchomienie → poprawki |
 | `scripts/status-server.mjs` | lokalny endpoint `127.0.0.1:5399/status`, z którego korzysta UI |
 | `install.ps1` | idempotentny instalator: model, profil, MCP, bundle UI, skrót na pulpicie |
 | `start-bielik.cmd` / `stop-bielik.cmd` | uruchamianie i zatrzymywanie całości |
@@ -42,7 +43,8 @@ Instalator:
 2. pobiera `speakleash/bielik-11b-v3.0-instruct:Q4_K_M` i taguje jako `bielik:11b`,
 3. tworzy profil `bielik` (`dsh bielik --from-default-profile web`),
 4. zapisuje warstwę profilu (`config/profile.patch.yml` → `%USERPROFILE%\.dsh\profiles\bielik\cordis.patch.yml`),
-5. rejestruje bundle `@local/bielik-ui` w profilu (link + `dsh.profile.bundles`),
+5. rejestruje bundle w profilu: `@local/bielik-ui` (pasek statusu) i
+   `@local/bielik-preset` (preset `builder`), ustawia `builder` jako domyślny,
 6. tworzy skrót **Bielik Harness** na pulpicie.
 
 Kolejne uruchomienia są bezpieczne: istniejący profil nie jest nadpisywany,
@@ -76,6 +78,28 @@ Zatrzymanie: `.\stop-bielik.cmd` (albo Ctrl+C w oknie).
 - **Wybór modelu** w menu sesji: `bielik:11b` (domyślny), `bielik:11b-q8`,
   `qwen2.5-agent:3b` (szybki zapas).
 - **Narzędzia MCP** widoczne dla agenta jako `mcp__<serwer>__<narzędzie>`.
+
+## Możliwości agentyczne (budowanie aplikacji)
+
+Agent działa w pętli: plan → wywołanie narzędzi → wynik → korekta, więc może
+iteracyjnie budować i testować aplikacje. Ma do dyspozycji zapis, odczyt i edycję
+plików, `glob`/`grep`, PowerShell, `todo_write`, zadania w tle, subagenty,
+workflow oraz `web_fetch`. Domyślny preset **builder** zawęża narzędzia
+(bez plan-mode, office i web-search) i wymusza kolejność: plan w `todo_write`,
+najmniejszy działający kod, uruchomienie, poprawki — dzięki temu prompt jest
+krótszy, a kroki szybsze.
+
+**Zweryfikowany przebieg** (`tests/agent-build.ps1`): Bielik sam zapisał `app.js`
+(logika licznika), zapisał `index.html` (widok z przyciskiem), uruchomił
+`node --check app.js` i zakończył z wynikiem — 3 wywołania narzędzi, ~5 min.
+Test sprawdza powstanie plików, liczbę wywołań narzędzi i składnię JS.
+
+Praktyczne zasady, które działają z 11B (są w `config/AGENTS.md` i w personie
+presetu): wykonuj kroki bez pytania o zgodę, zapisuj **jeden plik na krok**,
+pliki krótkie (do ~40 linii), a `write` wywołuj z `file_path` i `content`
+(bez `offset`/`limit`, które należą do `read`). Przy dłuższych plikach model
+bywa obcinany — wtedy warto zwiększyć limit tokenów lub dopisać plik kolejnym
+krokiem.
 
 ## Serwery MCP
 
@@ -126,6 +150,8 @@ zostanie o to poproszony.
 | Generowanie | ~3,5 tokena/s (59% CPU / 41% GPU, 6 GB VRAM) |
 | Prosta odpowiedź bez narzędzi | ~2 min |
 | Tur z wywołaniem narzędzia (`glob` → odpowiedź) | ~70 s |
+| Zapis pliku + odczyt + odpowiedź (`write` → `read`) | ~3 min |
+| Budowa 2 plików + `node --check` (3 narzędzia) | ~5 min |
 | Dłuższe rozumowanie w UI | 3–5 min |
 
 Model potrafi „myśleć na głos” i wplatać angielskie rozumowanie w treść odpowiedzi.
@@ -151,12 +177,15 @@ inną maszynę zmień je i uruchom instalator ponownie.
 ## Testy
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tests\smoke.ps1
+powershell -ExecutionPolicy Bypass -File .\tests\smoke.ps1        # 4/4: model, status, profil, SDXL
+powershell -ExecutionPolicy Bypass -File .\tests\agent-build.ps1  # agent buduje aplikację (kilka minut)
 ```
 
-Sprawdza: obecność modelu w Ollamie, odpowiedź serwera statusu, składanie profilu
-(`dsh bielik --dump-config`), dostępność endpointu obrazów. Wynik: `PASS`/`FAIL`
-i kod wyjścia.
+`smoke.ps1` sprawdza: obecność modelu w Ollamie, odpowiedź serwera statusu,
+składanie profilu (`dsh bielik --dump-config`), dostępność endpointu obrazów.
+`agent-build.ps1` uruchamia `dsh headless` z Bielikiem, zleca zbudowanie aplikacji
+(`index.html`, `style.css`, `app.js`), a potem weryfikuje pliki, liczbę wywołań
+narzędzi i `node --check app.js`.
 
 ## Struktura
 
@@ -165,11 +194,13 @@ bielik-harness/
   install.ps1              instalator (idempotentny)
   start-bielik.cmd         start: status + dsh bielik
   stop-bielik.cmd          stop portów 5398/5399
-  config/profile.patch.yml warstwa profilu (Ollama + MCP)
+  config/profile.patch.yml warstwa profilu (Ollama + MCP + preset builder)
+  bundles/bielik-preset/   preset agenta „builder” (plan → kod → test → poprawki)
   mcp/imagegen-mcp.mjs     MCP: generator obrazów (bez zależności)
   scripts/status-server.mjs  lokalny /status dla UI
   ui/bielik-ui/            bundle klienta (pasek statusu)
   tests/smoke.ps1          test dymny
+  tests/agent-build.ps1    test agentyczny: budowa aplikacji
   README.md
 ```
 
@@ -187,6 +218,12 @@ bielik-harness/
 - Jakość tool callingu 11B jest niższa niż dużych modeli chmurowych; przy
   skomplikowanych łańcuchach narzędzi warto przełączyć się na `qwen2.5-agent:3b`
   albo zmniejszyć liczbę kroków.
+- Bielik bywa „rozmowny”: bez wyraźnej instrukcji autonomii potrafi zapytać
+  „czy kontynuować?” zamiast wykonać krok. Preset `builder` i `config/AGENTS.md`
+  zawierają odpowiednie polecenia.
+- W trybie `headless` agent może próbować eskalacji sandboxa i wpaść w pętlę
+  błędów; test `agent-build.ps1` uruchamia się z `--permission-mode
+  danger-full-access` w katalogu tymczasowym.
 - `imagegen` i `td3d-image` wymagają uruchomionego serwera SDXL (`td3d img start`);
   bez niego narzędzia zwracają błąd połączenia.
 - `td3d` i `graphify` zależą od istniejących instalacji w `C:\Users\wojci\...`;

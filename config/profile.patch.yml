@@ -42,6 +42,17 @@
     provider: ollama
     model: 'bielik:11b'
 
+# 2a. Domyślny preset: „builder” — plan, kod, uruchomienie, poprawki.
+- id: agent-preset-registry
+  name: '@deepseek-ai/dsh-agent-preset-registry'
+  config:
+    default: builder
+
+# 2b. Bez automatycznych ponowień LLM: przy lokalnym modelu ponowienie oznacza
+#     wielominutowe oczekiwanie, a błąd i tak trzeba pokazać użytkownikowi.
+- id: llm-retry
+  disabled: true
+
 # 3. Bez płatnych wywołań: wyłącz providerów wyszukiwania DeepSeek.
 #    web_fetch (HTTP) nadal działa, bo korzysta z web-fetch-http.
 - id: web-search-deepseek

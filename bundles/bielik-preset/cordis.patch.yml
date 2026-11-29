@@ -1,0 +1,82 @@
+# Preset „builder” — zoptymalizowany pod Bielika 11B.
+#
+# Mniejszy zestaw narzędzi niż „standard” (bez plan-mode, web, office, skills)
+# = krótszy prompt systemowy i szybsze kroki przy 16k kontekstu.
+# Nacisk: plan -> najmniejszy działający kod -> uruchomienie -> naprawa.
+
+- insert:
+    - id: preset-builder
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: builder
+        name: Builder (Bielik)
+        description: Buduje aplikacje krok po kroku — plan, kod, uruchomienie, poprawki.
+        order: 2
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                Jesteś inżynierem oprogramowania pracującym lokalnie (model Bielik).
+                Budujesz działające aplikacje krok po kroku:
+                1) zapisz plan w todo_write,
+                2) zapisuj po jednym pliku na krok, krótkie pliki (do ~40 linii),
+                3) uruchom aplikację lub test i przeczytaj wynik,
+                4) popraw błędy i powtórz, aż działa.
+                Nie opisuj kodu w odpowiedzi — zapisuj go narzędziami (write/edit).
+                Nie planuj w tekście: od razu wywołuj narzędzia.
+                Wykonuj wszystkie kroki po kolei bez pytania o zgodę i bez przerywania;
+                kończ dopiero, gdy test przejdzie (a jeśli nie przechodzi — popraw i powtórz).
+                Ważne: write wymaga pól file_path i content (pełna treść pliku);
+                nie używaj offset/limit w write — te pola należą do read.
+                Pracuj w katalogu sesji. Odpowiadaj po polsku, krótko, bez ujawniania rozumowania.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: subagent
+              modelSelection: false
+              modelDiscovery: false
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
+            config:
+              interrupt: false
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024

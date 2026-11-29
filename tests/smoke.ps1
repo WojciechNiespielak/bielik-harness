@@ -69,7 +69,8 @@ try {
   $hasProvider = $dumpText -match 'provider: ollama'
   $hasModel = $dumpText -match 'model: bielik:11b'
   $hasMcp = $dumpText -match 'id: mcp-imagegen'
-  Add-Result 'profil bielik' ($hasProvider -and $hasModel -and $hasMcp) ("ollama={0}, model={1}, imagegen={2}" -f $hasProvider, $hasModel, $hasMcp)
+  $hasBuilder = $dumpText -match 'default: builder' -and $dumpText -match 'id: preset-builder'
+  Add-Result 'profil bielik' ($hasProvider -and $hasModel -and $hasMcp -and $hasBuilder) ("ollama={0}, model={1}, imagegen={2}, builder={3}" -f $hasProvider, $hasModel, $hasMcp, $hasBuilder)
 } catch {
   Add-Result 'profil bielik' $false $_.Exception.Message
 }

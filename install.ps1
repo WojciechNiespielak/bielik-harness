@@ -118,32 +118,37 @@ $rendered = $template.Replace('{{ROOT}}', ($Root -replace '\\', '/'))
 Write-Utf8 $patchPath $rendered
 Write-Ok "Zapisano $patchPath"
 
-# --- 5. Bundle UI w profilu -----------------------------------------------------
-Write-Step 'Rejestruję bundle UI @local/bielik-ui'
+# --- 5. Bundle w profilu (UI + preset buildera) ----------------------------------
+Write-Step 'Rejestruję bundle w profilu (@local/bielik-ui, @local/bielik-preset)'
 $profilePackagePath = Join-Path $ProfileDir 'package.json'
 $profilePackage = Get-Content $profilePackagePath -Raw | ConvertFrom-Json
 if (-not ($profilePackage.PSObject.Properties.Name -contains 'dependencies')) {
   $profilePackage | Add-Member -NotePropertyName dependencies -NotePropertyValue (New-Object psobject) -Force
 }
-$linkValue = 'link:' + ($UiSource -replace '\\', '/')
-if ($profilePackage.dependencies.PSObject.Properties.Name -contains '@local/bielik-ui') {
-  $profilePackage.dependencies.'@local/bielik-ui' = $linkValue
-} else {
-  $profilePackage.dependencies | Add-Member -NotePropertyName '@local/bielik-ui' -NotePropertyValue $linkValue -Force
-}
 $bundles = @($profilePackage.dsh.profile.bundles)
-if ($bundles -notcontains '@local/bielik-ui') {
-  $bundles += '@local/bielik-ui'
+$localScope = Join-Path $ProfileDir 'node_modules\@local'
+New-Item -ItemType Directory -Force -Path $localScope | Out-Null
+
+$bundleSpecs = @(
+  @{ Name = '@local/bielik-ui'; Source = (Join-Path $Root 'ui\bielik-ui') },
+  @{ Name = '@local/bielik-preset'; Source = (Join-Path $Root 'bundles\bielik-preset') }
+)
+foreach ($spec in $bundleSpecs) {
+  $linkValue = 'link:' + ($spec.Source -replace '\\', '/')
+  if ($profilePackage.dependencies.PSObject.Properties.Name -contains $spec.Name) {
+    $profilePackage.dependencies.($spec.Name) = $linkValue
+  } else {
+    $profilePackage.dependencies | Add-Member -NotePropertyName $spec.Name -NotePropertyValue $linkValue -Force
+  }
+  if ($bundles -notcontains $spec.Name) { $bundles += $spec.Name }
+  $target = Join-Path $localScope ($spec.Name -replace '^@local/', '')
+  if (Test-Path $target) { Remove-Item $target -Recurse -Force }
+  Copy-Item -Path $spec.Source -Destination $target -Recurse -Force
+  Write-Ok "Skopiowano $($spec.Name) do $target"
 }
 $profilePackage.dsh.profile.bundles = $bundles
 Write-Utf8 $profilePackagePath ($profilePackage | ConvertTo-Json -Depth 20)
 Write-Ok 'package.json profilu zaktualizowany'
-
-$localScope = Join-Path $ProfileDir 'node_modules\@local'
-New-Item -ItemType Directory -Force -Path $localScope | Out-Null
-if (Test-Path $UiTarget) { Remove-Item $UiTarget -Recurse -Force }
-Copy-Item -Path $UiSource -Destination $UiTarget -Recurse -Force
-Write-Ok "Skopiowano bundle UI do $UiTarget"
 
 # --- 6. Skrót -------------------------------------------------------------------
 if (-not $NoShortcut) {

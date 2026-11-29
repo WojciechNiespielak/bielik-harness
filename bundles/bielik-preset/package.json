@@ -1,0 +1,11 @@
+{
+  "name": "@local/bielik-preset",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Preset agenta 'builder' zoptymalizowany pod Bielika: budowanie aplikacji krok po kroku.",
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" }
+  },
+  "files": ["cordis.patch.yml"]
+}
