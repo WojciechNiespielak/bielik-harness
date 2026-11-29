@@ -1,0 +1,9 @@
+FROM speakleash/bielik-11b-v3.0-instruct:Q4_K_M
+
+# DSH wysyła duży prompt systemowy i schematy narzędzi — 4k domyślnego
+# kontekstu Ollamy nie wystarcza. 16k mieści prompt agenta z zapasem.
+PARAMETER num_ctx 16384
+PARAMETER temperature 0.2
+PARAMETER repeat_penalty 1.05
+PARAMETER stop "<|im_end|>"
+PARAMETER stop "<|im_start|>"

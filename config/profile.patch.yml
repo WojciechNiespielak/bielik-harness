@@ -1,0 +1,124 @@
+# Bielik Harness — warstwa profilu `bielik` (DSH).
+#
+# Ten plik jest kopiowany przez install.ps1 do
+#   %USERPROFILE%\.dsh\profiles\bielik\cordis.patch.yml
+# po podmianie tokenu {{ROOT}} na katalog instalacji Bielik Harness.
+#
+# Model domyślny: Bielik 11B v3.0 Instruct (Q4_K_M) przez Ollama.
+# Wszystkie narzędzia MCP działają lokalnie; żadne zapytanie nie idzie do
+# płatnego API DeepSeek.
+
+# 1. Lokalny provider LLM (Ollama, protokół OpenAI-compatible).
+- id: llm-pi-ai
+  name: '@deepseek-ai/dsh-llm-pi-ai'
+  config:
+    providers:
+      ollama:
+        displayName: Ollama — Bielik (lokalnie)
+        api: openai-completions
+        baseURL: http://127.0.0.1:11434/v1
+        # Ollama nie wymaga klucza, ale adapter pi-ai wymaga niepustej referencji.
+        apiKeyEnv: OLLAMA_API_KEY
+        defaultContextWindow: 32768
+        defaultMaxTokens: 4096
+        models:
+          - id: 'bielik:11b'
+            name: Bielik 11B v3.0 Instruct (Q4_K_M)
+            contextWindow: 32768
+            maxTokens: 4096
+          - id: 'bielik:11b-q8'
+            name: Bielik 11B v3.0 Instruct (Q8_0, wolniejszy)
+            contextWindow: 32768
+            maxTokens: 4096
+          - id: 'qwen2.5-agent:3b'
+            name: Qwen2.5 3B — szybki zapas (narzędzia)
+            contextWindow: 16384
+            maxTokens: 4096
+
+# 2. Domyślny model każdej nowej sesji.
+- id: agent-default-model
+  name: '@deepseek-ai/dsh-agent-default-model'
+  config:
+    provider: ollama
+    model: 'bielik:11b'
+
+# 3. Bez płatnych wywołań: wyłącz providerów wyszukiwania DeepSeek.
+#    web_fetch (HTTP) nadal działa, bo korzysta z web-fetch-http.
+- id: web-search-deepseek
+  disabled: true
+- id: web-deepseek-api
+  disabled: true
+
+# 4. Serwery MCP dostępne dla każdej sesji.
+- insert:
+    - id: mcp-graphify
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: graphify
+        transport: stdio
+        command: 'C:/Users/wojci/OneDrive/Dokumenty/remoteAgent/tools/graphify-venv/Scripts/graphify-mcp.exe'
+        args:
+          - 'C:/Users/wojci/OneDrive/Dokumenty/remoteAgent/data/graphify/graph.json'
+        toolCallTimeoutMs: 60000
+        failOnStartupError: false
+
+    - id: mcp-local
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: local
+        transport: stdio
+        command: 'C:/Program Files/nodejs/node.exe'
+        args:
+          - 'C:/Users/wojci/OneDrive/Dokumenty/remoteAgent/tools/mcp-local-llm.mjs'
+        cwd: 'C:/Users/wojci/OneDrive/Dokumenty/remoteAgent'
+        env:
+          OLLAMA_URL: 'http://127.0.0.1:11434'
+          LOCAL_MODEL: 'qwen2.5:3b'
+          HYBRYDA_LOG: 'C:/Users/wojci/OneDrive/Dokumenty/remoteAgent/data/hybryda.jsonl'
+        toolCallTimeoutMs: 120000
+        failOnStartupError: false
+
+    - id: mcp-td3d-tools
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: td3d-tools
+        transport: stdio
+        command: 'C:/Users/wojci/td3d/venv/Scripts/python.exe'
+        args:
+          - 'C:/Users/wojci/OneDrive/Dokumenty/zeus/tools/3d/mcp3d.py'
+        cwd: 'C:/Users/wojci/OneDrive/Dokumenty/zeus'
+        env:
+          PYTHONIOENCODING: 'utf-8'
+        toolCallTimeoutMs: 1800000
+        failOnStartupError: false
+
+    - id: mcp-td3d-image
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: td3d-image
+        transport: stdio
+        command: 'C:/Users/wojci/td3d/venv/Scripts/python.exe'
+        args:
+          - 'C:/Users/wojci/td3d/imgmcp.py'
+        cwd: 'C:/Users/wojci/td3d'
+        env:
+          TD3D_IMAGE_API: 'http://127.0.0.1:1338/v1'
+          PYTHONIOENCODING: 'utf-8'
+        toolCallTimeoutMs: 900000
+        failOnStartupError: false
+
+    - id: mcp-imagegen
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: imagegen
+        transport: stdio
+        command: 'C:/Program Files/nodejs/node.exe'
+        args:
+          - '{{ROOT}}/mcp/imagegen-mcp.mjs'
+        env:
+          IMAGEGEN_ENDPOINT: 'http://127.0.0.1:1338/v1'
+          IMAGEGEN_MODEL: 'sdxl-lightning'
+          IMAGEGEN_SIZE: '1024x1024'
+          IMAGEGEN_TIMEOUT_MS: '240000'
+        toolCallTimeoutMs: 300000
+        failOnStartupError: false

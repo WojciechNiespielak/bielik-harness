@@ -1,0 +1,12 @@
+# Artefakty budowania i testów
+.build/
+dist/
+graphics/
+*.log
+
+# Zależności (profil DSH instaluje własne)
+node_modules/
+
+# System
+Thumbs.db
+.DS_Store
