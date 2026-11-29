@@ -14,7 +14,7 @@ if (Test-Path $StageRoot) { Remove-Item $StageRoot -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $Stage | Out-Null
 
 $excludeDirs = @('.build', 'dist', 'graphics', '.git', 'node_modules')
-$excludeFiles = @('*.log')
+$excludeFiles = @('*.log', 'models.selected.json')
 robocopy $Root $Stage /E /XD $excludeDirs /XF $excludeFiles /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy failed with $LASTEXITCODE" }
 

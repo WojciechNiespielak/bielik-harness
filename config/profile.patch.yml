@@ -118,6 +118,21 @@
         toolCallTimeoutMs: 900000
         failOnStartupError: false
 
+    - id: mcp-bielik-small
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: bielik-small
+        transport: stdio
+        command: 'C:/Program Files/nodejs/node.exe'
+        args:
+          - '{{ROOT}}/mcp/bielik-small-mcp.mjs'
+        env:
+          OLLAMA_URL: 'http://127.0.0.1:11434'
+          BIELIK_SMALL_MODEL: '{{BIELIK_SMALL_MODEL}}'
+          BIELIK_SMALL_NUM_CTX: '8192'
+        toolCallTimeoutMs: 180000
+        failOnStartupError: false
+
     - id: mcp-imagegen
       name: '@deepseek-ai/dsh-mcp-client'
       config:

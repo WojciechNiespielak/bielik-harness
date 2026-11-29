@@ -57,8 +57,13 @@
             config:
               provider: spawn
               toolName: subagent
-              modelSelection: false
-              modelDiscovery: false
+              modelSelection: true
+              modelDiscovery: true
+          - id: tool-subagent-fork
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: fork
+              toolName: subagent_fork
           - id: tool-subagent-control
             name: '@deepseek-ai/dsh-tool-subagent-control'
             config:

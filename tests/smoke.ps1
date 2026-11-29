@@ -70,7 +70,8 @@ try {
   $hasModel = $dumpText -match 'model: bielik:11b'
   $hasMcp = $dumpText -match 'id: mcp-imagegen'
   $hasBuilder = $dumpText -match 'default: builder' -and $dumpText -match 'id: preset-builder'
-  Add-Result 'profil bielik' ($hasProvider -and $hasModel -and $hasMcp -and $hasBuilder) ("ollama={0}, model={1}, imagegen={2}, builder={3}" -f $hasProvider, $hasModel, $hasMcp, $hasBuilder)
+  $hasSmallMcp = $dumpText -match 'id: mcp-bielik-small' -and $dumpText -match 'BIELIK_SMALL_MODEL'
+  Add-Result 'profil bielik' ($hasProvider -and $hasModel -and $hasMcp -and $hasBuilder -and $hasSmallMcp) ("ollama={0}, model={1}, imagegen={2}, builder={3}, small-mcp={4}" -f $hasProvider, $hasModel, $hasMcp, $hasBuilder, $hasSmallMcp)
 } catch {
   Add-Result 'profil bielik' $false $_.Exception.Message
 }

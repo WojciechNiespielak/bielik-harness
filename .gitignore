@@ -10,3 +10,7 @@ node_modules/
 # System
 Thumbs.db
 .DS_Store
+
+# Wybór modeli z instalacji (lokalny)
+config/models.selected.json
+

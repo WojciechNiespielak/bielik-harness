@@ -26,8 +26,13 @@
 #>
 param(
   [switch]$SkipModel,
+  [ValidateSet('ask', 'auto', 'skip')]
+  [string]$Models = 'ask',
+  [switch]$Yes,
   [switch]$NoShortcut
 )
+
+if ($SkipModel) { $Models = 'skip' }
 
 $ErrorActionPreference = 'Stop'
 $Invariant = [System.Globalization.CultureInfo]::InvariantCulture
@@ -71,29 +76,60 @@ if ([int]($nodeVersion.TrimStart('v').Split('.')[0]) -lt 20) {
   Write-Warn 'Zalecany Node.js 20+ (fetch i nowoczesne API).'
 }
 
-# --- 2. Ollama i model ----------------------------------------------------------
-Write-Step 'Sprawdzam Ollamę i model Bielik'
+# --- 2. Ollama, sprzęt i katalog modeli ----------------------------------------
+Write-Step 'Sprawdzam Ollamę, sprzęt i dostępne modele'
 $ollamaCommand = Get-Command ollama -ErrorAction SilentlyContinue
 if (-not $ollamaCommand) { throw 'Brak Ollamy w PATH. Zainstaluj Ollamę (https://ollama.com) i uruchom ponownie.' }
-$models = (& ollama list) -join "`n"
 Write-Ok 'Ollama odpowiada'
 
-if (-not $SkipModel) {
-  if ($models -match [regex]::Escape($ModelTag)) {
-    Write-Ok "Model $ModelTag już jest w Ollamie"
-  } else {
-    if ($models -notmatch [regex]::Escape($ModelSource)) {
-      Write-Host "    Pobieram $ModelSource (6.7 GB, może potrwać kilka minut)..." -ForegroundColor DarkGray
-      & ollama pull $ModelSource
-      if ($LASTEXITCODE -ne 0) { throw "Nie udało się pobrać modelu $ModelSource" }
-    }
-    & ollama cp $ModelSource $ModelTag
-    if ($LASTEXITCODE -ne 0) { throw "Nie udało się otagować modelu jako $ModelTag" }
-    Write-Ok "Model dostępny jako $ModelTag"
-  }
-} else {
-  Write-Warn 'Pomijam pobieranie modelu (-SkipModel)'
+. (Join-Path $Root 'scripts\models.ps1')
+$hardware = Get-BielikHardware
+$catalog = Get-BielikCatalog
+$installed = Get-BielikInstalled
+$rows = Get-BielikRecommendations -Hardware $hardware -Catalog $catalog -Installed $installed
+Show-BielikModelTable -Hardware $hardware -Rows $rows
+
+$recommended = @($rows | Where-Object { $_.recommended -and -not $_.installed } | ForEach-Object { $_.id })
+if ($recommended.Count -gt 0) {
+  Write-Host ''
+  Write-Host ("Rekomendowane do pobrania: {0}" -f ($recommended -join ', ')) -ForegroundColor Yellow
 }
+
+$doInstall = $false
+if ($Models -eq 'skip') {
+  Write-Warn 'Pomijam pobieranie modeli (-SkipModel / -Models skip)'
+} elseif ($recommended.Count -eq 0) {
+  Write-Ok 'Wszystkie rekomendowane modele są już dostępne'
+} elseif ($Models -eq 'auto' -or $Yes) {
+  $doInstall = $true
+} else {
+  $answer = Read-Host "Pobrać rekomendowane modele teraz? [T/n]"
+  $doInstall = ($answer -eq '' -or $answer -match '^[tTyY]')
+}
+
+if ($doInstall) {
+  Install-BielikModels -ModelIds $recommended -Catalog $catalog
+  $installed = Get-BielikInstalled
+  $rows = Get-BielikRecommendations -Hardware $hardware -Catalog $catalog -Installed $installed
+}
+
+# Mały model do MCP: 1.5B -> 4.5B -> 11B (pierwszy dostępny)
+$smallCandidates = @('bielik-1.5b', 'bielik-4.5b', 'bielik-11b')
+$smallModel = 'bielik:1.5b'
+foreach ($candidate in $smallCandidates) {
+  $row = $rows | Where-Object { $_.id -eq $candidate -and $_.installed } | Select-Object -First 1
+  if ($row) { $smallModel = $row.localTag; break }
+}
+Write-Ok "Mały model MCP: $smallModel"
+
+$selectedPath = Join-Path $Root 'config\models.selected.json'
+$selected = [pscustomobject]@{
+  installedAt = (Get-Date).ToString('s')
+  hardware    = $hardware
+  smallModel  = $smallModel
+  models      = @($rows | Where-Object { $_.installed } | Select-Object id, label, localTag, sizeGB)
+}
+Write-Utf8 $selectedPath ($selected | ConvertTo-Json -Depth 6)
 
 # --- 3. Profil DSH --------------------------------------------------------------
 Write-Step "Przygotowuję profil DSH 'bielik'"
@@ -114,7 +150,7 @@ if (Test-Path $patchPath) {
   Copy-Item $patchPath "$patchPath.bielik-bak" -Force
 }
 $template = Get-Content (Join-Path $Root 'config\profile.patch.yml') -Raw
-$rendered = $template.Replace('{{ROOT}}', ($Root -replace '\\', '/'))
+$rendered = $template.Replace('{{ROOT}}', ($Root -replace '\\', '/')).Replace('{{BIELIK_SMALL_MODEL}}', $smallModel)
 Write-Utf8 $patchPath $rendered
 Write-Ok "Zapisano $patchPath"
 

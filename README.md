@@ -13,10 +13,13 @@ ta sama aplikacja webowa DSH (port 5398) z dodanym paskiem statusu „Bielik —
 |---|---|
 | Profil DSH `bielik` | kopia szablonu `web` + warstwa: Ollama jako provider LLM, Bielik jako model domyślny |
 | `mcp/imagegen-mcp.mjs` | **nowy serwer MCP** do generowania obrazów przez lokalny serwer SDXL (API zgodne z OpenAI, bez zależności npm) |
+| `mcp/bielik-small-mcp.mjs` | **MCP małych Bielików**: `ask`, `classify`, `decide`, `summarize`, `rewrite`, `models` |
+| `config/models.catalog.json` | katalog modeli (LLM + MCP: SDXL, TripoSR) z rozmiarami i wymaganiami VRAM |
+| `scripts/models.ps1`, `scripts/check-models.ps1` | detekcja sprzętu, dopasowanie i rekomendacje modeli, pobieranie |
 | `ui/bielik-ui` | bundle klienta: pasek statusu stosu w komponerze czatu + tytuł karty |
-| `bundles/bielik-preset` | preset agenta `builder`: plan → kod → uruchomienie → poprawki |
+| `bundles/bielik-preset` | preset agenta `builder`: plan → kod → uruchomienie → poprawki, delegacja do modeli |
 | `scripts/status-server.mjs` | lokalny endpoint `127.0.0.1:5399/status`, z którego korzysta UI |
-| `install.ps1` | idempotentny instalator: model, profil, MCP, bundle UI, skrót na pulpicie |
+| `install.ps1` | idempotentny instalator: sprzęt, modele, profil, MCP, bundle UI, skrót na pulpicie |
 | `start-bielik.cmd` / `stop-bielik.cmd` | uruchamianie i zatrzymywanie całości |
 
 ## Wymagania
@@ -40,17 +43,55 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 Instalator:
 
 1. sprawdza Node.js i Ollamę,
-2. pobiera `speakleash/bielik-11b-v3.0-instruct:Q4_K_M` i taguje jako `bielik:11b`,
-3. tworzy profil `bielik` (`dsh bielik --from-default-profile web`),
-4. zapisuje warstwę profilu (`config/profile.patch.yml` → `%USERPROFILE%\.dsh\profiles\bielik\cordis.patch.yml`),
-5. rejestruje bundle w profilu: `@local/bielik-ui` (pasek statusu) i
+2. wykrywa sprzęt (GPU/VRAM/RAM/wolny dysk) i wyświetla katalog modeli
+   z dopasowaniem i rekomendacją,
+3. pyta, czy pobrać rekomendowane modele (albo `-Models auto` / `-SkipModel`),
+4. tworzy profil `bielik` (`dsh bielik --from-default-profile web`),
+5. zapisuje warstwę profilu (`config/profile.patch.yml` → `%USERPROFILE%\.dsh\profiles\bielik\cordis.patch.yml`),
+   wybierając mały model do MCP (`bielik:1.5b` → `4.5b` → `11b`),
+6. rejestruje bundle w profilu: `@local/bielik-ui` (pasek statusu) i
    `@local/bielik-preset` (preset `builder`), ustawia `builder` jako domyślny,
-6. tworzy skrót **Bielik Harness** na pulpicie.
+7. tworzy skrót **Bielik Harness** na pulpicie.
 
 Kolejne uruchomienia są bezpieczne: istniejący profil nie jest nadpisywany,
-poprzednia warstwa trafia do `cordis.patch.yml.bielik-bak`.
+poprzednia warstwa trafia do `cordis.patch.yml.bielik-bak`, a wybór modeli do
+`config/models.selected.json`.
 
-Opcje: `-SkipModel` (model już jest), `-NoShortcut` (bez skrótu).
+Opcje: `-SkipModel` (nie pobieraj modeli), `-Models auto|ask|skip`, `-Yes`
+(bez pytania), `-NoShortcut` (bez skrótu).
+
+## Paczka przenośna
+
+Paczka **nie zawiera modeli** — waży ~0,1 MB i można ją rozpakować w dowolnym
+katalogu. Instalator wykrywa GPU/VRAM/RAM/wolny dysk, sprawdza, które modele Bielik
+są aktualnie dostępne do pobrania (Ollama lub Hugging Face), liczy dopasowanie do
+sprzętu i rekomenduje zestaw. Wybrane modele pobiera do Ollamy i taguje jako
+`bielik:1.5b`, `bielik:4.5b`, `bielik:11b`. Katalog obejmuje też modele potrzebne
+serwerom MCP (SDXL, TripoSR) oraz zapasowy `qwen2.5-agent:3b`. Ścieżki są liczone
+względem katalogu instalacji, więc przeniesienie folderu wymaga tylko ponownego
+uruchomienia `install.ps1`.
+
+## Katalog modeli i rekomendacje
+
+```powershell
+.\scripts\check-models.ps1 -Action recommend   # tabela + co pobrać
+.\scripts\check-models.ps1 -Action install     # pobierz rekomendowane
+.\scripts\check-models.ps1 -Action json        # dla skryptów/UI
+```
+
+Przykład dla tej maszyny (RTX 3050 6 GB, 24 GB RAM):
+
+| ID | Model | GB | VRAM | Status | Rekomendacja |
+|---|---|---|---|---|---|
+| bielik-1.5b | Bielik 1.5B v3.0 Q8_0 | 1.7 | 2.5 | zainstalowany | TAK |
+| bielik-4.5b | Bielik 4.5B v3.0 Q8_0 | 5.1 | 6 | GPU | TAK |
+| bielik-11b | Bielik 11B v3.0 Q4_K_M | 6.7 | 8 | zainstalowany | TAK |
+| sdxl-base | SDXL Base 1.0 (MCP obrazów) | 6.46 | 6 | zainstalowany | — |
+| triposr | TripoSR (MCP 3D) | 1.56 | 4 | zainstalowany | — |
+
+Zasady rekomendacji: model trafia na GPU, gdy `VRAM ≥ wymaganie`; w przeciwnym
+razie działa z offloadem (CPU/GPU), ale nie jest rekomendowany, gdy rozmiar
+przekracza 1,6 × VRAM. Brak miejsca na dysku (`rozmiar + 2 GB`) blokuje pobranie.
 
 ## Uruchamianie
 
@@ -101,12 +142,27 @@ pliki krótkie (do ~40 linii), a `write` wywołuj z `file_path` i `content`
 bywa obcinany — wtedy warto zwiększyć limit tokenów lub dopisać plik kolejnym
 krokiem.
 
+## Workspace, sesje i delegacja
+
+- **Workspace** wybiera się przy nowej sesji (prawy górny róg czatu); DSH pamięta
+  katalog roboczy dla każdej sesji i pokazuje drzewo plików w panelu bocznym.
+- **Sesje** można tworzyć wiele równolegle, wracać do nich i przeglądać historię;
+  każda ma własny katalog roboczy i własny zestaw narzędzi (MCP są wspólne).
+- **Delegacja do innych instancji/modeli:** preset `builder` ma `subagent`
+  (`modelSelection: true`, `modelDiscovery: true`) oraz `subagent_fork` — agent
+  może oddelegować podzadanie i wskazać model (np. `qwen2.5-agent:3b` do szybkich
+  narzędzi, `bielik:11b` do trudnego fragmentu). Do orkiestracji wielu zadań służy
+  preset **Standard** (workflow, agent teams, plan mode).
+- **MCP w delegacji:** narzędzia MCP są rejestrowane w Hoście, więc podagenci
+  widzą je tak samo jak agent główny.
+
 ## Serwery MCP
 
 | Serwer | Narzędzia | Do czego |
 |---|---|---|
 | `graphify` | `query_graph`, `get_node`, `get_neighbors`, `shortest_path`, `god_nodes`, `graph_stats`, `get_section`, `get_community` | graf kodu projektu remoteAgent (3 197 węzłów, 8 784 krawędzi): gdzie co jest, zależności, wpływ zmiany |
 | `local` | `llm` | tani lokalny model tekstowy (qwen2.5:3b) do streszczeń, tłumaczeń, klasyfikacji |
+| `bielik-small` | `ask`, `classify`, `decide`, `summarize`, `rewrite`, `models` | mały Bielik (domyślnie 1.5B, zapas 4.5B/11B) do decyzji i pracy z tekstem |
 | `td3d-tools` | `submit_bake`, `bake_character`, `cleanup_glb`, `job_status` | pipeline 3D: pieczenie postaci do atlasu chodu, remesh/decimate, kolejka zadań |
 | `td3d-image` | `image_generate`, `image_status` | lokalny SDXL z projektu td3d: generowanie obrazów 2D i stan serwera (model, LoRA, kolejka, VRAM) |
 | `imagegen` | `generate_image`, `list_image_models`, `image_health`, `list_generated` | przenośny wrapper MCP na dowolne lokalne API obrazów zgodne z OpenAI; zapis PNG w `graphics/` |
@@ -177,29 +233,37 @@ inną maszynę zmień je i uruchom instalator ponownie.
 ## Testy
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tests\smoke.ps1        # 4/4: model, status, profil, SDXL
+powershell -ExecutionPolicy Bypass -File .\tests\smoke.ps1        # model, status, profil, SDXL
+powershell -ExecutionPolicy Bypass -File .\tests\models.ps1       # katalog modeli i rekomendacje (offline)
 powershell -ExecutionPolicy Bypass -File .\tests\agent-build.ps1  # agent buduje aplikację (kilka minut)
 ```
 
-`smoke.ps1` sprawdza: obecność modelu w Ollamie, odpowiedź serwera statusu,
-składanie profilu (`dsh bielik --dump-config`), dostępność endpointu obrazów.
-`agent-build.ps1` uruchamia `dsh headless` z Bielikiem, zleca zbudowanie aplikacji
-(`index.html`, `style.css`, `app.js`), a potem weryfikuje pliki, liczbę wywołań
-narzędzi i `node --check app.js`.
+`smoke.ps1` sprawdza: model w Ollamie, serwer statusu, składanie profilu
+(`dsh bielik --dump-config`, w tym preset `builder` i MCP `bielik-small`),
+dostępność endpointu obrazów. `models.ps1` weryfikuje JSON katalogu i logikę
+rekomendacji na syntetycznym sprzęcie (4/12/8 GB). `agent-build.ps1` uruchamia
+`dsh headless` z Bielikiem, zleca zbudowanie aplikacji (`index.html`, `app.js`),
+a potem sprawdza pliki, liczbę wywołań narzędzi i `node --check app.js`.
 
 ## Struktura
 
 ```
 bielik-harness/
-  install.ps1              instalator (idempotentny)
+  install.ps1              instalator (sprzęt, modele, profil, MCP, skrót)
   start-bielik.cmd         start: status + dsh bielik
   stop-bielik.cmd          stop portów 5398/5399
   config/profile.patch.yml warstwa profilu (Ollama + MCP + preset builder)
-  bundles/bielik-preset/   preset agenta „builder” (plan → kod → test → poprawki)
+  config/models.catalog.json  katalog modeli (LLM + MCP: SDXL, TripoSR)
+  config/models.selected.json wybór modeli z ostatniej instalacji
+  bundles/bielik-preset/   preset agenta „builder” (plan → kod → test → poprawki, delegacja)
   mcp/imagegen-mcp.mjs     MCP: generator obrazów (bez zależności)
+  mcp/bielik-small-mcp.mjs MCP: małe Bieliki do decyzji i tekstu
+  scripts/models.ps1       detekcja sprzętu + rekomendacje modeli
+  scripts/check-models.ps1 CLI katalogu modeli
   scripts/status-server.mjs  lokalny /status dla UI
   ui/bielik-ui/            bundle klienta (pasek statusu)
   tests/smoke.ps1          test dymny
+  tests/models.ps1         test katalogu i rekomendacji
   tests/agent-build.ps1    test agentyczny: budowa aplikacji
   README.md
 ```

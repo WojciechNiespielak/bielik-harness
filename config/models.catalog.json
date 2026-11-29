@@ -1,0 +1,111 @@
+{
+  "version": 1,
+  "updated": "2026-11-29",
+  "notes": "Katalog modeli Bielik Harness. Rozmiary orientacyjne (Ollama/HF). Modele nie są częścią paczki — instalator pobiera je lokalnie.",
+  "models": [
+    {
+      "id": "bielik-1.5b",
+      "label": "Bielik 1.5B v3.0 Instruct (Q8_0)",
+      "kind": "llm",
+      "repo": "speakleash/bielik-1.5b-v3.0-instruct",
+      "tag": "Q8_0",
+      "localTag": "bielik:1.5b",
+      "sizeGB": 1.7,
+      "vramGB": 2.5,
+      "ramGB": 3.5,
+      "contextTokens": 8192,
+      "roles": ["mcp", "decisions", "text"],
+      "priority": 3,
+      "description": "Mały model do decyzji, klasyfikacji i obróbki tekstu w MCP."
+    },
+    {
+      "id": "bielik-4.5b",
+      "label": "Bielik 4.5B v3.0 Instruct (Q8_0)",
+      "kind": "llm",
+      "repo": "speakleash/bielik-4.5b-v3.0-instruct",
+      "tag": "Q8_0",
+      "localTag": "bielik:4.5b",
+      "sizeGB": 5.1,
+      "vramGB": 6,
+      "ramGB": 7,
+      "contextTokens": 8192,
+      "roles": ["mcp", "text", "agent"],
+      "priority": 2,
+      "description": "Średni model do tekstu i lżejszych zadań agentowych."
+    },
+    {
+      "id": "bielik-11b",
+      "label": "Bielik 11B v3.0 Instruct (Q4_K_M)",
+      "kind": "llm",
+      "repo": "speakleash/bielik-11b-v3.0-instruct",
+      "tag": "Q4_K_M",
+      "localTag": "bielik:11b",
+      "sizeGB": 6.7,
+      "vramGB": 8,
+      "ramGB": 10,
+      "contextTokens": 16384,
+      "roles": ["agent", "text"],
+      "priority": 1,
+      "description": "Główny model agenta (rozmowa, narzędzia, budowanie aplikacji)."
+    },
+    {
+      "id": "qwen-agent-3b",
+      "label": "Qwen2.5 3B Agent (zapas do narzędzi)",
+      "kind": "llm",
+      "repo": "qwen2.5-agent",
+      "tag": "3b",
+      "localTag": "qwen2.5-agent:3b",
+      "sizeGB": 1.9,
+      "vramGB": 3,
+      "ramGB": 4,
+      "contextTokens": 16384,
+      "roles": ["agent", "tools"],
+      "priority": 4,
+      "description": "Szybki model zapasowy do wywołań narzędzi, gdy Bielik nie daje rady."
+    },
+    {
+      "id": "sdxl-base",
+      "label": "SDXL Base 1.0 (obrazy, MCP td3d-image)",
+      "kind": "image",
+      "pathHint": "C:/Users/wojci/td3d/models/sdxl_base_1.0.safetensors",
+      "sizeGB": 6.46,
+      "vramGB": 6,
+      "roles": ["mcp-image"],
+      "priority": 5,
+      "description": "Model bazowy generatora obrazów używany przez MCP td3d-image."
+    },
+    {
+      "id": "sdxl-lightning",
+      "label": "SDXL Lightning LoRA 8-step",
+      "kind": "image",
+      "pathHint": "C:/Users/wojci/td3d/models/sdxl_lightning_8step_lora.safetensors",
+      "sizeGB": 0.37,
+      "vramGB": 6,
+      "roles": ["mcp-image"],
+      "priority": 6,
+      "description": "LoRA przyspieszająca generowanie do 8 kroków."
+    },
+    {
+      "id": "triposr",
+      "label": "TripoSR (obraz → 3D, pipeline td3d)",
+      "kind": "3d",
+      "pathHint": "C:/Users/wojci/td3d/weights/model.ckpt",
+      "sizeGB": 1.56,
+      "vramGB": 4,
+      "roles": ["mcp-3d"],
+      "priority": 7,
+      "description": "Model zamieniający obraz w siatkę 3D w lokalnym pipeline td3d."
+    },
+    {
+      "id": "whisper",
+      "label": "Whisper (dyktowanie głosem, opcjonalny)",
+      "kind": "stt",
+      "sizeGB": 1.5,
+      "vramGB": 2,
+      "roles": ["voice"],
+      "priority": 8,
+      "optional": true,
+      "description": "Opcjonalny model rozpoznawania mowy dla dyktowania."
+    }
+  ]
+}
